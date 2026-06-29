@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://mannyc2.github.io/set-visualizer-lab-20260629/sitemap.xml

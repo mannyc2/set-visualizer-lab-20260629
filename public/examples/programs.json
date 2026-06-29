@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "examples": [
+    {
+      "title": "Intersection",
+      "description": "Elements in both A and B.",
+      "expressions": ["A cap B"]
+    },
+    {
+      "title": "Union",
+      "description": "Elements in A or B.",
+      "expressions": ["A or B"]
+    },
+    {
+      "title": "Complement",
+      "description": "Everything outside A.",
+      "expressions": ["not A"]
+    },
+    {
+      "title": "Difference",
+      "description": "Elements in A but not B.",
+      "expressions": ["A minus B"]
+    },
+    {
+      "title": "Symmetric Difference",
+      "description": "Elements in exactly one of A and B.",
+      "expressions": ["A xor B"]
+    },
+    {
+      "title": "Empty Set",
+      "description": "No elements in the sample space.",
+      "expressions": ["empty"]
+    },
+    {
+      "title": "Universe",
+      "description": "The full sample space.",
+      "expressions": ["sample space"]
+    }
+  ]
+}

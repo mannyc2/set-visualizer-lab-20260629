@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" role="img" aria-label="Set Visualizer preview image">
+  <rect width="1200" height="630" fill="#f3f5f7"/>
+  <rect x="72" y="72" width="1056" height="486" rx="8" fill="#ffffff" stroke="#d8dee4" stroke-width="3"/>
+  <text x="128" y="166" fill="#171d21" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="70" font-weight="800">Set Visualizer</text>
+  <text x="130" y="226" fill="#5d6872" font-family="Inter, ui-sans-serif, system-ui, sans-serif" font-size="34">Interactive Venn diagrams for set expressions over A, B, and C</text>
+  <rect x="650" y="132" width="350" height="350" fill="#f5f6f2" stroke="#171d21" stroke-opacity="0.24" stroke-width="4"/>
+  <circle cx="790" cy="285" r="112" fill="#0072b2" fill-opacity="0.36" stroke="#0072b2" stroke-width="8"/>
+  <circle cx="860" cy="285" r="112" fill="#d55e00" fill-opacity="0.36" stroke="#d55e00" stroke-width="8"/>
+  <circle cx="825" cy="365" r="112" fill="#009e73" fill-opacity="0.36" stroke="#009e73" stroke-width="8"/>
+  <text x="130" y="356" fill="#171d21" font-family="SFMono-Regular, Consolas, monospace" font-size="38">A ∩ B</text>
+  <text x="130" y="416" fill="#171d21" font-family="SFMono-Regular, Consolas, monospace" font-size="38">Aᶜ ∩ Bᶜ ∩ Cᶜ</text>
+</svg>
