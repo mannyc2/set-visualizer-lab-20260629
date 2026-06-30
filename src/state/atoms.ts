@@ -7,6 +7,6 @@ export const circlesAtom = Atom.make<CircleLayout>(defaultCircleLayout)
 
 export const overlaysAtom = Atom.make<ReadonlyArray<OverlayEntry>>([])
 
-export const draftExpressionAtom = Atom.make("A cap B")
+export const draftExpressionAtom = Atom.make("")
 
 export const urlErrorAtom = Atom.make<string | null>(null)

@@ -122,12 +122,6 @@ const drawPlotShell = (
   context.lineWidth = 1
   context.strokeRect(viewport.x + 0.5, viewport.y + 0.5, viewport.size - 1, viewport.size - 1)
 
-  context.fillStyle = "rgba(39, 45, 49, 0.68)"
-  context.font = "700 13px Inter, ui-sans-serif, system-ui, sans-serif"
-  context.textAlign = "left"
-  context.textBaseline = "top"
-  context.fillText("Ω sample space", viewport.x + 12, viewport.y + 10)
-
   context.setLineDash([4, 6])
   context.strokeStyle = "rgba(39, 45, 49, 0.16)"
   for (let step = 0.25; step < 1; step += 0.25) {

@@ -32,12 +32,6 @@ Sharing is declarative:
 
 There is no opaque compressed state blob.
 
-## Saved Programs
-
-Saved programs live in browser local storage under one versioned key. They are
-local to the current browser and device; share URLs remain the portable way to
-send a diagram to someone else.
-
 ## Examples
 
 Built-in examples are loaded from `public/examples/programs.json`. Edit that

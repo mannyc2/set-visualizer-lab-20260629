@@ -12,6 +12,20 @@ interface SamplePoint {
   readonly y: number
 }
 
+interface ElementBox {
+  readonly x: number
+  readonly y: number
+  readonly width: number
+  readonly height: number
+}
+
+const expectBoxesWithin = (actual: ElementBox, expected: ElementBox, tolerance = 1): void => {
+  expect(Math.abs(actual.x - expected.x)).toBeLessThanOrEqual(tolerance)
+  expect(Math.abs(actual.y - expected.y)).toBeLessThanOrEqual(tolerance)
+  expect(Math.abs(actual.width - expected.width)).toBeLessThanOrEqual(tolerance)
+  expect(Math.abs(actual.height - expected.height)).toBeLessThanOrEqual(tolerance)
+}
+
 const pixelAtSample = async (
   canvas: Locator,
   point: SamplePoint
@@ -54,12 +68,14 @@ test("adds canonical overlays and colors sampled regions", async ({ page }) => {
   const input = page.getByRole("textbox", { name: "Expression" })
   const canvas = page.getByTestId("venn-canvas")
 
-  await expect(input).toHaveValue("A cap B")
+  await expect(input).toHaveValue("")
+  await expect(input).toHaveAttribute("placeholder", "A and B, not A, A minus B")
+  await expect(page.getByText("Try A and B, not A, or sample space")).toBeVisible()
   const tripleBefore = await pixelAtSample(canvas, { x: 0.5, y: 0.52 })
   const aOnlyBefore = await pixelAtSample(canvas, { x: 0.25, y: 0.35 })
 
   await input.fill("A cap B")
-  await page.getByRole("button", { name: "Add" }).click()
+  await page.getByRole("button", { name: "Add", exact: true }).click()
   await expect(page.getByText("A ∩ B").first()).toBeVisible()
 
   const tripleAfterIntersection = await pixelAtSample(canvas, { x: 0.5, y: 0.52 })
@@ -68,7 +84,7 @@ test("adds canonical overlays and colors sampled regions", async ({ page }) => {
   expect(colorDistance(aOnlyBefore, aOnlyAfterIntersection)).toBeLessThan(15)
 
   await input.fill("A or B")
-  await page.getByRole("button", { name: "Add" }).click()
+  await page.getByRole("button", { name: "Add", exact: true }).click()
   await expect(page.getByText("A ∪ B").first()).toBeVisible()
 
   const aOnlyAfterUnion = await pixelAtSample(canvas, { x: 0.25, y: 0.35 })
@@ -77,21 +93,49 @@ test("adds canonical overlays and colors sampled regions", async ({ page }) => {
   await expect.poll(() => page.url()).toContain("e=A+%E2%88%AA+B")
 })
 
+test("copies the current share link from the title action", async ({ page }) => {
+  await page.addInitScript(() => {
+    let copiedText = ""
+    Object.defineProperty(window.navigator, "clipboard", {
+      configurable: true,
+      value: {
+        readText: () => Promise.resolve(copiedText),
+        writeText: (text: string) => {
+          copiedText = text
+          return Promise.resolve()
+        }
+      }
+    })
+  })
+
+  await page.goto("/")
+  const input = page.getByRole("textbox", { name: "Expression" })
+
+  await expect(page.getByRole("button", { name: "Copy link" })).toBeVisible()
+  await input.fill("A cap B")
+  await page.getByRole("button", { name: "Add", exact: true }).click()
+  await expect(page.getByText(/\?v=1/)).toHaveCount(0)
+  await page.getByRole("button", { name: "Copy link" }).click()
+
+  await expect.poll(() => page.evaluate(() => window.navigator.clipboard.readText()))
+    .toBe("http://127.0.0.1:5188/?v=1&e=A+%E2%88%A9+B")
+})
+
 test("mask-aware default styles keep overlapping regions readable without serializing styles", async ({ page }) => {
   await page.goto("/")
   const input = page.getByRole("textbox", { name: "Expression" })
   const canvas = page.getByTestId("venn-canvas")
 
   await input.fill("A")
-  await page.getByRole("button", { name: "Add" }).click()
+  await page.getByRole("button", { name: "Add", exact: true }).click()
   await expect(page.getByText("A").first()).toBeVisible()
 
   await input.fill("B")
-  await page.getByRole("button", { name: "Add" }).click()
+  await page.getByRole("button", { name: "Add", exact: true }).click()
   await expect(page.getByText("B").first()).toBeVisible()
 
   await input.fill("A cap B")
-  await page.getByRole("button", { name: "Add" }).click()
+  await page.getByRole("button", { name: "Add", exact: true }).click()
   await expect(page.getByText("A ∩ B").first()).toBeVisible()
 
   const colorInputs = page.locator(".color-input")
@@ -115,6 +159,36 @@ test("mask-aware default styles keep overlapping regions readable without serial
   for (const color of colors) {
     expect(search).not.toContain(color.slice(1))
   }
+})
+
+test("progressively discloses per-overlay opacity controls", async ({ page }) => {
+  await page.goto("/")
+  const input = page.getByRole("textbox", { name: "Expression" })
+  const canvas = page.getByTestId("venn-canvas")
+
+  await input.fill("A")
+  await page.getByRole("button", { name: "Add", exact: true }).click()
+  await expect(page.getByRole("slider", { name: "Opacity for A" })).toHaveCount(0)
+
+  const before = await pixelAtSample(canvas, { x: 0.25, y: 0.35 })
+  await page.getByRole("button", { name: "Adjust opacity for A" }).click()
+  const slider = page.getByRole("slider", { name: "Opacity for A" })
+  await expect(slider).toBeVisible()
+  const originalOpacity = Number(await slider.inputValue())
+  expect(originalOpacity).toBeGreaterThanOrEqual(0.15)
+  expect(originalOpacity).toBeLessThanOrEqual(0.9)
+  const changedOpacity = originalOpacity > 0.5 ? "0.15" : "0.9"
+
+  await slider.focus()
+  await slider.press(originalOpacity > 0.5 ? "Home" : "End")
+  await expect(slider).toHaveValue(changedOpacity)
+
+  const after = await pixelAtSample(canvas, { x: 0.25, y: 0.35 })
+  expect(colorDistance(before, after)).toBeGreaterThan(20)
+  expect(new URL(page.url()).search).not.toContain("opacity")
+
+  await input.click()
+  await expect(page.getByRole("slider", { name: "Opacity for A" })).toHaveCount(0)
 })
 
 test("dragging a circle writes declarative layout state", async ({ page }, testInfo) => {
@@ -149,17 +223,20 @@ test("shows semantic legend and colors the sample space for Ω", async ({ page }
   await page.goto("/")
   const input = page.getByRole("textbox", { name: "Expression" })
   const canvas = page.getByTestId("venn-canvas")
-  const legend = page.getByLabel("Diagram legend")
+  const legend = page.getByRole("complementary", { name: "Diagram legend" })
 
-  await expect(legend.getByText("Set A")).toBeVisible()
-  await expect(legend.getByText("Set B")).toBeVisible()
-  await expect(legend.getByText("Set C")).toBeVisible()
-  await expect(legend.getByText("Sample space")).toBeVisible()
-  await expect(legend.getByText("Outside all sets")).toBeVisible()
+  await page.getByRole("button", { name: "Show diagram legend" }).click()
+  await expect(legend).toBeVisible()
+  await expect(legend.getByLabel("Set A")).toBeVisible()
+  await expect(legend.getByLabel("Set B")).toBeVisible()
+  await expect(legend.getByLabel("Set C")).toBeVisible()
+  await expect(legend.getByText("A ∩ Bᶜ ∩ Cᶜ")).toHaveCount(0)
+  await expect(legend.getByText("Aᶜ ∩ Bᶜ ∩ Cᶜ")).toHaveCount(0)
+  await expect(legend.getByText(/sample space/i)).toHaveCount(0)
 
   const outsideBefore = await pixelAtSample(canvas, { x: 0.08, y: 0.08 })
   await input.fill("Ω")
-  await page.getByRole("button", { name: "Add" }).click()
+  await page.getByRole("button", { name: "Add", exact: true }).click()
   await expect(page.getByText("Ω").first()).toBeVisible()
   await expect.poll(() => new URL(page.url()).searchParams.getAll("e")).toEqual(["Ω"])
 
@@ -167,31 +244,53 @@ test("shows semantic legend and colors the sample space for Ω", async ({ page }
   expect(colorDistance(outsideBefore, outsideAfter)).toBeGreaterThan(40)
 })
 
-test("clears successful submissions, preserves invalid drafts, and inspects regions", async ({ page }) => {
+test("clears successful submissions, preserves invalid drafts, and highlights or adds hovered regions", async ({ page }, testInfo) => {
   await page.goto("/")
   const input = page.getByRole("textbox", { name: "Expression" })
   const canvas = page.getByTestId("venn-canvas")
+  const legend = page.getByRole("complementary", { name: "Diagram legend" })
 
   await input.fill("A cap B")
-  await page.getByRole("button", { name: "Add" }).click()
+  await page.getByRole("button", { name: "Add", exact: true }).click()
   await expect(input).toHaveValue("")
-  await expect(page.getByText("Enter a set expression")).toBeVisible()
+  await expect(page.getByText("Try A and B, not A, or sample space")).toBeVisible()
 
   await input.fill("A maybe B")
-  await page.getByRole("button", { name: "Add" }).click()
+  await page.getByRole("button", { name: "Add", exact: true }).click()
   await expect(input).toHaveValue("A maybe B")
   await expect(page.getByText(/Expected|Invalid|Unexpected/).first()).toBeVisible()
+
+  if (testInfo.project.name === "mobile") {
+    return
+  }
+
+  await page.getByRole("button", { name: "Show diagram legend" }).click()
+  await expect(legend).toBeVisible()
 
   await canvas.scrollIntoViewIfNeeded()
   const aOnly = await pointOnCanvas(canvas, { x: 0.25, y: 0.35 })
   await page.mouse.move(aOnly.x, aOnly.y)
-  await expect(page.getByText("A ∩ Bᶜ ∩ Cᶜ")).toBeVisible()
+  await expect(legend.locator('[aria-current="true"]')).toContainText("Set A")
+  await expect(legend.getByText("A ∩ Bᶜ ∩ Cᶜ")).toHaveCount(0)
+
+  await page.mouse.click(aOnly.x, aOnly.y)
+  await page.getByRole("menuitem", { name: /Add region A ∩ Bᶜ ∩ Cᶜ/ }).click()
+  await expect(page.locator(".overlay-expression", { hasText: "A ∩ Bᶜ ∩ Cᶜ" })).toBeVisible()
+  await canvas.scrollIntoViewIfNeeded()
+  const addedAOnly = await pointOnCanvas(canvas, { x: 0.25, y: 0.35 })
+  await page.mouse.move(addedAOnly.x, addedAOnly.y)
+  const activeRows = legend.locator('[aria-current="true"]')
+  await expect(activeRows).toContainText(["Set A", "A ∩ Bᶜ ∩ Cᶜ"])
+  const activeWeights = await activeRows.locator("strong").evaluateAll((nodes) =>
+    nodes.map((node) => window.getComputedStyle(node).fontWeight)
+  )
+  expect(new Set(activeWeights).size).toBe(1)
 
   const box = await canvas.boundingBox()
   expect(box).not.toBeNull()
   if (box !== null) {
     await page.mouse.move(box.x - 8, box.y - 8)
-    await expect(page.getByText("Outside sample space")).toBeVisible()
+    await expect(legend.locator('[aria-current="true"]')).toHaveCount(0)
   }
 })
 
@@ -200,42 +299,180 @@ test("clears all overlays and removes expression URL params", async ({ page }) =
   const input = page.getByRole("textbox", { name: "Expression" })
 
   await input.fill("A")
-  await page.getByRole("button", { name: "Add" }).click()
+  await page.getByRole("button", { name: "Add", exact: true }).click()
   await input.fill("B")
-  await page.getByRole("button", { name: "Add" }).click()
-  await expect(page.locator(".overlay-item")).toHaveCount(2)
+  await page.getByRole("button", { name: "Add", exact: true }).click()
+  await expect(page.locator(".overlay-entry-item")).toHaveCount(2)
 
   await page.getByRole("button", { name: "Clear all" }).click()
-  await expect(page.getByText("Add an expression to color matching regions.")).toBeVisible()
-  await expect(page.locator(".overlay-item")).toHaveCount(0)
+  await expect(page.getByText("Start with an example")).toBeVisible()
+  await expect(page.getByRole("button", { name: "Add Intersection example" })).toBeVisible()
+  await expect(page.locator(".overlay-entry-item")).toHaveCount(0)
   await expect.poll(() => new URL(page.url()).searchParams.getAll("e")).toEqual([])
-})
-
-test("saves, reloads, and loads a local program", async ({ page }) => {
-  await page.goto("/")
-  const input = page.getByRole("textbox", { name: "Expression" })
-
-  await input.fill("A cap B")
-  await page.getByRole("button", { name: "Add" }).click()
-  await page.getByRole("textbox", { name: "Saved program name" }).fill("Intersection")
-  await page.getByRole("button", { name: "Save" }).click()
-  await expect(page.getByRole("button", { name: "Load Intersection" })).toBeVisible()
-
-  await page.reload()
-  await expect(page.getByRole("button", { name: "Load Intersection" })).toBeVisible()
-  await page.getByRole("button", { name: "Load Intersection" }).click()
-  await expect(page.getByText("A ∩ B").first()).toBeVisible()
-  await expect.poll(() => page.url()).toContain("e=A+%E2%88%A9+B")
 })
 
 test("loads examples from the static catalog", async ({ page }) => {
   await page.goto("/")
-  const input = page.getByRole("textbox", { name: "Expression" })
 
-  await page.getByRole("button", { name: "Intersection" }).click()
-  await expect(input).toHaveValue("A ∩ B")
-  await page.getByRole("button", { name: "Add" }).click()
-  await expect(page.getByText("A ∩ B").first()).toBeVisible()
+  await expect(page.getByText("Start with an example")).toBeVisible()
+  await expect(page.locator(".overlay-example-swatch")).toHaveCount(0)
+  await expect(page.locator(".overlay-example-item .color-input")).toHaveCount(0)
+
+  await page.getByRole("button", { name: "Add Intersection example" }).click()
+  await expect(page.locator(".overlay-entry-item").getByText("A ∩ B")).toBeVisible()
+  await expect(page.getByRole("button", { name: "Add Intersection example" })).toBeHidden()
+  await expect.poll(() => new URL(page.url()).searchParams.getAll("e")).toEqual(["A ∩ B"])
+})
+
+test("desktop canvas remains centered when sidebar content grows", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "Desktop viewport coupling is the regression this covers.")
+  await page.setViewportSize({ width: 1280, height: 620 })
+  await page.goto("/")
+
+  const canvas = page.getByTestId("venn-canvas")
+  const canvasCenterY = async (): Promise<number> => {
+    const box = await canvas.boundingBox()
+    expect(box).not.toBeNull()
+    if (box === null) {
+      return 0
+    }
+    return box.y + box.height / 2
+  }
+
+  const before = await canvasCenterY()
+  const input = page.getByRole("textbox", { name: "Expression" })
+  for (const expression of [
+    "A",
+    "B",
+    "C",
+    "A cap B",
+    "A cap C",
+    "B cap C",
+    "A or B",
+    "A or C",
+    "B or C",
+    "A and B and C",
+    "not A",
+    "not B",
+    "not C",
+    "sample space",
+    "empty"
+  ]) {
+    await input.fill(expression)
+    await page.getByRole("button", { name: "Add", exact: true }).click()
+  }
+
+  const after = await canvasCenterY()
+  expect(Math.abs(after - before)).toBeLessThanOrEqual(1)
+  expect(Math.abs(after - 310)).toBeLessThanOrEqual(1)
+})
+
+test("legend overlay toggles without moving the canvas", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "Desktop viewport coupling is the regression this covers.")
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await page.goto("/")
+
+  const canvas = page.getByTestId("venn-canvas")
+  const toggle = page.getByRole("button", { name: "Show diagram legend" })
+  const legend = page.getByRole("complementary", { name: "Diagram legend" })
+  const before = await canvas.boundingBox()
+  expect(before).not.toBeNull()
+  if (before === null) {
+    return
+  }
+
+  await expect(legend).toBeHidden()
+  await expect(toggle).toBeVisible()
+  await expect(toggle).toHaveAttribute("aria-expanded", "false")
+
+  await toggle.click()
+  await expect(page.getByRole("button", { name: "Hide diagram legend" })).toHaveAttribute("aria-expanded", "true")
+  await expect(legend).toBeVisible()
+  await expect.poll(() => legend.evaluate((node) => getComputedStyle(node).position)).toBe("absolute")
+
+  const open = await canvas.boundingBox()
+  expect(open).not.toBeNull()
+  if (open === null) {
+    return
+  }
+  expectBoxesWithin(open, before)
+
+  await page.getByRole("button", { name: "Hide diagram legend" }).click()
+  await expect(legend).toBeHidden()
+  const closed = await canvas.boundingBox()
+  expect(closed).not.toBeNull()
+  if (closed === null) {
+    return
+  }
+  expectBoxesWithin(closed, before)
+})
+
+test("constrained desktop legend overlay does not change canvas geometry", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "Constrained desktop fallback is wider than the mobile project.")
+  await page.setViewportSize({ width: 900, height: 700 })
+  await page.goto("/")
+
+  const canvas = page.getByTestId("venn-canvas")
+  const before = await canvas.boundingBox()
+  expect(before).not.toBeNull()
+  if (before === null) {
+    return
+  }
+
+  await page.getByRole("button", { name: "Show diagram legend" }).click()
+  await expect(page.getByRole("complementary", { name: "Diagram legend" })).toBeVisible()
+  const after = await canvas.boundingBox()
+  expect(after).not.toBeNull()
+  if (after === null) {
+    return
+  }
+  expectBoxesWithin(after, before)
+})
+
+test("legend overlay content growth does not move the canvas", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "Desktop viewport coupling is the regression this covers.")
+  await page.setViewportSize({ width: 1280, height: 620 })
+  await page.goto("/")
+
+  const canvas = page.getByTestId("venn-canvas")
+  const legend = page.getByRole("complementary", { name: "Diagram legend" })
+  await page.getByRole("button", { name: "Show diagram legend" }).click()
+  await expect(legend).toBeVisible()
+  const before = await canvas.boundingBox()
+  expect(before).not.toBeNull()
+  if (before === null) {
+    return
+  }
+
+  const input = page.getByRole("textbox", { name: "Expression" })
+  for (const expression of [
+    "A",
+    "B",
+    "C",
+    "A cap B",
+    "A cap C",
+    "B cap C",
+    "A or B",
+    "A or C",
+    "B or C",
+    "A and B and C",
+    "not A",
+    "not B",
+    "not C",
+    "sample space",
+    "empty"
+  ]) {
+    await input.fill(expression)
+    await page.getByRole("button", { name: "Add", exact: true }).click()
+  }
+
+  await expect.poll(() => legend.evaluate((node) => node.scrollHeight > node.clientHeight)).toBe(true)
+  const after = await canvas.boundingBox()
+  expect(after).not.toBeNull()
+  if (after === null) {
+    return
+  }
+  expectBoxesWithin(after, before)
 })
 
 test("mobile layout keeps controls and canvas within the viewport", async ({ page }) => {
